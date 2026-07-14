@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>残薬調整ツール</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { 
+    --bg: #f8fafc; 
+    --text: #1e293b;
+    --primary: #0284c7; 
+    --primary-light: #e0f2fe;
+    --result-section: #f1f5f9;
+    --accent: #ef4444;
+    --warn-text: #b45309; /* 警告用の文字色 */
+    --warn-border: #f59e0b; /* 警告用の枠線色 */
+  }
+  
+  body { 
+    margin: 0; padding: 20px; 
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); 
+    color: var(--text);
+    height: 100vh; width: 100vw; 
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 950px;
+    background: white;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* アプリタイトル（左上固定） */
+  .app-title {
+    position: absolute;
+    top: 15px;
+    left: 20px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.05em;
+  }
+
+  /* 共通の行スタイル */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+  }
+
+  .item-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 600;
+    white-space: nowrap; /* 改行を防止 */
+  }
+
+  .unit {
+    color: #64748b;
+    font-size: 18px;
+    white-space: nowrap; /* 改行を防止 */
+  }
+
+  /* 計算用演算子（× や ＋）のスタイル */
+  .operator {
+    font-size: 24px;
+    font-weight: 700;
+    color: #94a3b8;
+    margin: 0 5px;
+    user-select: none;
+  }
+
+  /* 合計値を表示する薄型ラベル */
+  .total-badge {
+    background: #f1f5f9;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #475569;
+    margin-left: 10px;
+    border: 1px solid #e2e8f0;
+    white-space: nowrap;
+    display: inline-block;
+    min-width: 150px; /* 0や-の時に幅が潰れるのを防ぐ */
+    text-align: center;
+  }
+
+  /* ----------------------------------
+     1・2段目：入力ゾーン（上部）
+  ---------------------------------- */
+  .input-zone {
+    padding: 45px 40px 25px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  .zone-tag {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: -5px;
+  }
+  
+  .input-zone .zone-tag { color: var(--primary); }
+
+  .label-input {
+    color: var(--text);
+    min-width: 80px;
+  }
+
+  input[type="number"] {
+    width: 110px;
+    height: 70px;
+    font-size: 32px;
+    font-weight: 700;
+    text-align: center;
+    border: 2px solid var(--primary);
+    background: #ffffff;
+    border-radius: 8px;
+    outline: none;
+    color: var(--primary);
+    box-shadow: 0 2px 4px rgba(2, 132, 199, 0.05);
+    transition: all 0.2s;
+  }
+  input[type="number"]:focus {
+    background-color: var(--primary-light);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2);
+  }
+
+  /* ----------------------------------
+     3段目以降：計算結果ゾーン（下部）
+  ---------------------------------- */
+  .result-zone {
+    background: var(--result-section);
+    padding: 30px 40px 35px 40px;
+    border-top: 2px dashed #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  .result-zone .zone-tag { color: #475569; }
+
+  .label-result {
+    color: #475569;
+    min-width: 80px;
+  }
+  
+  .label-wide {
+    min-width: 110px;
+    color: var(--text);
+  }
+
+  /* 計算結果のボックス（背景無色） */
+  .result-box {
+    width: 110px;
+    height: 70px;
+    font-size: 32px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 2px solid #94a3b8;
+    border-radius: 8px;
+    color: var(--text);
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  /* 変更後日数のボックス */
+  .result-box.highlight {
+    background: transparent;
+    border: 3px solid var(--primary);
+    color: var(--primary);
+  }
+
+  /* 縦型グループ化レイアウト */
+  .vertical-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+  }
+
+  /* 下部レイアウト（内訳と予定日） */
+  .bottom-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 5px;
+  }
+
+  /* 内訳表示 */
+  .breakdown { 
+    font-size: 16px;
+    font-weight: 600;
+    color: #475569;
+    background: #ffffff;
+    padding: 10px 16px;
+    border-radius: 6px;
+    border-left: 4px solid var(--primary);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    align-self: flex-start;
+  }
+  
+  /* 右下の予定日ボックス */
+  .date-box {
+    background: #ffffff;
+    padding: 12px 24px;
+    border-radius: 12px; 
+    border: 2px solid var(--primary);
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 220px;
+  }
+  
+  .date-title {
+    font-size: 14px;
+    color: var(--primary);
+    font-weight: 700;
+  }
+  
+  .today-text {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 500;
+  }
+
+  .end-date-val {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--accent);
+    margin-top: 2px;
+  }
+  
+  /* 端数警告発生時：背景は透過のまま、文字と枠線だけ強調 */
+  .warn-yellow {
+    background: transparent !important;
+    border: 3px solid var(--warn-border) !important;
+    color: var(--warn-text) !important;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 左上のタイトル -->
+  <div class="app-title">残薬調整アプリ</div>
+
+  <!-- 入力ゾーン -->
+  <div class="input-zone">
+    <div class="zone-tag">▼ ここに入力</div>
+    
+    <!-- 1段目: 1日量 ＆ 処方日数 ＆ 元処方合計 -->
+    <div class="row">
+      <div class="item-group">
+        <span class="label-input">1日</span>
+        <input type="number" id="dose" step="any">
+        <span class="unit">錠 (包)</span>
+      </div>
+      
+      <span class="operator">×</span>
+      
+      <div class="item-group">
+        <input type="number" id="rx" step="1">
+        <span class="unit">日分</span>
+      </div>
+      <!-- 1行目の右側の合計表示 -->
+      <div class="total-badge">
+        元処方合計: <span id="outOriginalTotal">-</span> 錠 (包)
+      </div>
+    </div>
+
+    <!-- 2段目: 残薬数 -->
+    <div class="row">
+      <div class="item-group">
+        <span class="label-input">残薬数</span>
+        <input type="number" id="rem" step="any">
+        <span class="unit">錠 (包)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 計算結果ゾーン -->
+  <div class="result-zone">
+    <div class="zone-tag">▼ 自動計算結果</div>
+    
+    <!-- 3段目: 変更後日数 ＆ 残薬日数 ＆ 端数 -->
+    <div class="row" style="align-items: flex-start; flex-wrap: nowrap;">
+      <!-- 変更後日数グループ -->
+      <div class="vertical-group">
+        <div class="item-group">
+          <span class="label-result label-wide">変更後日数</span>
+          <div id="outAdj" class="result-box highlight">-</div>
+          <span class="unit" style="font-weight: bold; color: var(--primary);">日分</span>
+        </div>
+        <!-- 変更後日数の下に入る合計表示 -->
+        <div class="total-badge" style="margin-left: 120px; margin-top: 2px; background: #e0f2fe; border-color: #bae6fd; color: #0369a1;">
+          変更後合計: <span id="outAdjTotal">-</span> 錠 (包)
+        </div>
+      </div>
+      
+      <!-- 残薬日数グループ -->
+      <div class="vertical-group" style="margin-left: 15px;">
+        <div class="item-group">
+          <span class="label-result">残薬日数</span>
+          <div id="outDays" class="result-box">-</div>
+          <span class="unit">日分</span>
+        </div>
+        <!-- 残薬日数の下に入れる合計表示 -->
+        <div class="total-badge" style="margin-left: 90px; margin-top: 2px;">
+          残薬合計: <span id="outRemDaysTotal">-</span> 錠 (包)
+        </div>
+      </div>
+
+      <span class="operator" style="margin-top: 18px; margin-left: 15px;">＋</span>
+
+      <!-- 端数グループ -->
+      <div class="item-group" style="margin-left: 5px; margin-top: 0;">
+        <span class="label-result" style="min-width: auto;">端数</span>
+        <div id="outFrac" class="result-box">-</div>
+        <span class="unit">錠 (包)</span>
+      </div>
+    </div>
+
+    <!-- 最下部（内訳＆予定日） -->
+    <div class="bottom-flex">
+      <!-- 内訳メッセージエリア -->
+      <div id="outBD" class="breakdown" style="display:none;"></div>
+      <div v-else style="flex:1;"></div>
+
+      <!-- 右下: 予定日ボックス -->
+      <div class="date-box">
+        <div class="today-text">本日: <span id="todayDisp"></span></div>
+        <div class="date-title">飲み終わる予定日</div>
+        <div id="endDisp" class="end-date-val">-</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const elDose = document.getElementById('dose'), elRx = document.getElementById('rx'), elRem = document.getElementById('rem');
+  const inputs = [elDose, elRx, elRem];
+  const today = new Date();
+  document.getElementById('todayDisp').textContent = `${today.getFullYear()}/${today.getMonth()+1}/${today.getDate()}`;
+
+  function clearAll() {
+    document.getElementById('outOriginalTotal').textContent = "-";
+    document.getElementById('outDays').textContent = "-";
+    document.getElementById('outRemDaysTotal').textContent = "-";
+    document.getElementById('outFrac').textContent = "-";
+    document.getElementById('outAdj').textContent = "-";
+    document.getElementById('outAdjTotal').textContent = "-";
+    document.getElementById('endDisp').textContent = "-";
+    document.getElementById('outBD').style.display = 'none';
+    document.getElementById('outFrac').classList.remove('warn-yellow');
+  }
+
+  function calc() {
+    const d = parseFloat(elDose.value), r = parseFloat(elRx.value), m = parseFloat(elRem.value);
+    
+    // 1日量が正常に入力されていない場合はすべて初期化
+    if (isNaN(d) || d <= 0) {
+      clearAll();
+      return;
+    }
+
+    // 元処方の合計 (1日量 × 元処方日数)
+    let origTotal = 0;
+    if (!isNaN(r)) {
+      origTotal = d * r;
+      document.getElementById('outOriginalTotal').textContent = parseFloat(origTotal.toFixed(3));
+    } else {
+      document.getElementById('outOriginalTotal').textContent = "-";
+    }
+
+    // 残薬数または処方日数が空の場合は、右側の計算結果だけ初期化
+    if (isNaN(m) || isNaN(r)) {
+      document.getElementById('outDays').textContent = "-";
+      document.getElementById('outRemDaysTotal').textContent = "-";
+      document.getElementById('outFrac').textContent = "-";
+      document.getElementById('outAdj').textContent = "-";
+      document.getElementById('outAdjTotal').textContent = "-";
+      document.getElementById('endDisp').textContent = "-";
+      document.getElementById('outBD').style.display = 'none';
+      document.getElementById('outFrac').classList.remove('warn-yellow');
+      return;
+    }
+
+    const remainDays = Math.floor(m / d + 1e-9);
+    const frac = Math.max(0, m - (remainDays * d));
+    const fmtFrac = Math.abs(frac) < 1e-6 ? "0" : parseFloat(frac.toFixed(3));
+    
+    document.getElementById('outDays').textContent = remainDays;
+    document.getElementById('outFrac').textContent = fmtFrac;
+    
+    // 残薬日数の下に入れる合計計算 (1日量 × 残薬日数)
+    const remDaysTotal = d * remainDays;
+    document.getElementById('outRemDaysTotal').textContent = parseFloat(remDaysTotal.toFixed(3));
+    
+    // 端数がある場合は警告スタイルを適用
+    const hasFrac = Math.abs(frac) > 1e-6;
+    document.getElementById('outFrac').classList.toggle('warn-yellow', hasFrac);
+
+    let adj = Math.ceil(r - (m / d) - 1e-9);
+    adj = adj < 0 ? 0 : adj;
+    document.getElementById('outAdj').textContent = adj;
+
+    // 変更後日数の下に入れる合計計算 (1日量 × 変更後日数)
+    const adjTotal = d * adj;
+    document.getElementById('outAdjTotal').textContent = parseFloat(adjTotal.toFixed(3));
+
+    const total = remainDays + adj;
+    const target = new Date();
+    target.setDate(today.getDate() + total);
+    document.getElementById('endDisp').textContent = `${target.getFullYear()}/${target.getMonth()+1}/${target.getDate()}`;
+
+    // 内訳メッセージの生成
+    const bd = document.getElementById('outBD');
+    // 「残薬数が元処方合計より多い場合（過剰である場合）」のみ内訳を表示
+    if (m > origTotal) {
+      bd.style.display = 'inline-block';
+      const overDays = remainDays - r;
+      if (hasFrac) {
+        bd.innerHTML = `内訳：処方 ${r}日 ＋ 過剰 ${overDays}日 と ${fmtFrac} 錠 (包)`;
+      } else {
+        bd.innerHTML = `内訳：処方 ${r}日 ＋ 過剰 ${overDays}日`;
+      }
+    } else {
+      bd.style.display = 'none';
+    }
+  }
+
+  inputs.forEach((el, i) => {
+    el.addEventListener('input', calc);
+    el.addEventListener('focus', () => el.select());
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        inputs[(i + 1) % 3].focus();
+      }
+    });
+  });
+
+  elDose.focus();
+</script>
+</body>
+</html>
